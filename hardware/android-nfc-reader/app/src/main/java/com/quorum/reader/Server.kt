@@ -10,20 +10,58 @@ import java.net.URL
 /** Same timeouts and retries as the ESP sketches: only network errors are retried. */
 class Server(private val base: String, private val deviceKey: String) {
 
-    fun tap(uid: String): TapView {
+    fun tap(uid: String): TapView = retrying("The tap was not confirmed: check the USB cable, " +
+            "run run.sh, then tap again.") {
+        val (status, body) = request(tapUrl(base), tapBody(uid), mapOf("X-Device-Key" to deviceKey))
+        tapView(status, body, ::sheet)
+    }
+
+    /** POST /cards, the same enrolment the web app and cards.csv use. Safe to retry: it never changes an owner. */
+    fun enrol(uid: String, studentId: String, name: String?): TapView =
+        retrying("The card may not be registered: check the USB cable, run run.sh, then tap it again.") {
+            val (status, body) = request(root() + "/cards", enrolBody(uid, studentId), DIRECTOR)
+            enrolView(status, body, studentId, name)
+        }
+
+    /** The student who has this card, or null. Throws IOException when that cannot be read. */
+    fun cardOwner(uid: String): String? = parsed { ownerOf(ok(request(root() + "/cards", null)), uid) }
+
+    /**
+     * Looks the student up in the attendance sheets (shortlisted or marked in any session).
+     * Throws IOException unless every sheet was read or the name was found: "unknown" must be certain.
+     */
+    fun student(studentId: String): Student = parsed {
+        val sessions = JSONArray(ok(request(root() + "/sessions", null)))
+        var known = false
+        for (i in 0 until sessions.length()) {
+            val id = sessions.getJSONObject(i).getLong("sessionId")
+            val sheet = ok(request(root() + "/sessions/$id/attendance-sheet", null))
+            JSONObject(sheet).getJSONArray("students") // sheetRow takes a broken sheet for an absent student
+            val row = sheetRow(sheet, studentId) ?: continue
+            if (row.name != null) return@parsed Student(true, row.name)
+            known = true
+        }
+        Student(known, null)
+    }
+
+    private fun <T> parsed(read: () -> T): T = try {
+        read()
+    } catch (e: JSONException) {
+        throw IOException("$base is not checkin-service", e)
+    }
+
+    private fun retrying(advice: String, send: () -> TapView): TapView {
         var last: IOException? = null
         repeat(1 + NETWORK_RETRIES) { attempt ->
             if (attempt > 0) Thread.sleep(RETRY_DELAY_MS)
             try {
-                val (status, body) = request(tapUrl(base), tapBody(uid), mapOf("X-Device-Key" to deviceKey))
-                return tapView(status, body, ::sheet)
+                return send()
             } catch (e: IOException) {
                 last = e
             }
         }
         return TapView(Verdict.OFFLINE, "NOT CONNECTED",
-            detail = "No answer from $base. The tap was not confirmed: check the USB cable, " +
-                "run run.sh, then tap again. (${last?.message})")
+            detail = "No answer from $base. $advice (${last?.message})")
     }
 
     /** deviceId → room of every registered reader. Throws when offline. */
@@ -47,8 +85,7 @@ class Server(private val base: String, private val deviceKey: String) {
     fun newKey(deviceId: String): String = key(director(root() + "/devices/$deviceId/key", ""))
 
     /** TEMPORARY auth, as everywhere in Quorum until proper login exists: device writes are DIRECTOR only. */
-    private fun director(url: String, body: String) =
-        ok(request(url, body, mapOf("X-User-Id" to "quorum-reader-app", "X-User-Role" to "DIRECTOR")))
+    private fun director(url: String, body: String) = ok(request(url, body, DIRECTOR))
 
     private fun key(answer: String): String = JSONObject(answer).getString("apiKey")
 
@@ -93,6 +130,7 @@ class Server(private val base: String, private val deviceKey: String) {
     }
 
     private companion object {
+        val DIRECTOR = mapOf("X-User-Id" to APP_USER, "X-User-Role" to "DIRECTOR")
         const val NETWORK_RETRIES = 3
         const val RETRY_DELAY_MS = 400L
         const val CONNECT_TIMEOUT_MS = 2000

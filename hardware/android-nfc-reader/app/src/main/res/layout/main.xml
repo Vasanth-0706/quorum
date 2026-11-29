@@ -55,6 +55,38 @@
             android:textSize="15sp" />
     </LinearLayout>
 
+    <!-- Always visible: which mode a tap is in. -->
+    <LinearLayout
+        android:id="@+id/mode_bar"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:background="@color/notice"
+        android:gravity="center_vertical"
+        android:paddingStart="24dp"
+        android:paddingEnd="12dp">
+
+        <TextView
+            android:id="@+id/mode"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:accessibilityLiveRegion="polite"
+            android:text="ATTENDANCE MODE"
+            android:textColor="@color/surface"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/mode_button"
+            style="@android:style/Widget.Material.Button.Borderless"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:text="Register card"
+            android:textAllCaps="false"
+            android:textColor="@color/surface"
+            android:textSize="15sp" />
+    </LinearLayout>
+
     <!-- The whole panel takes the colour of the answer, so it reads from across a room. -->
     <LinearLayout
         android:id="@+id/panel"
