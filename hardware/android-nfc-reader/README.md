@@ -20,7 +20,7 @@ Wi-Fi is needed.
 | 409 `NO_ACTIVE_SESSION` / `SESSION_CANCELLED` | amber NO ACTIVE SESSION / SESSION CANCELLED | two beeps |
 | 404 `UNKNOWN_CARD` | red UNKNOWN CARD; enrol the UID shown at the bottom | two beeps |
 | 400 `INVALID_CARD_UID` | red UNSUPPORTED CARD (UID is not 4, 7 or 10 bytes) | long alert |
-| 401 / 403 | red READER REFUSED (wrong key or device switched off) | long alert |
+| 401 `INVALID_DEVICE_KEY` / 403 `DEVICE_INACTIVE` | red READER REFUSED (wrong key or device switched off) | long alert |
 | other status | red SERVER ERROR | long alert |
 | no answer after 3 retries | red NOT CONNECTED | long alert |
 
@@ -29,9 +29,20 @@ not check the shortlist. After a 200 the app reads `GET /sessions/{id}/attendanc
 the `onShortlist` flag. The screen says that the tap was recorded. When the round has no shortlist at all,
 or the sheet cannot be read, the app shows MARKED. The name is left out when Quorum does not know it.
 
-The header shows the room and whether the server answers (checked every 5 s). The same card is ignored for
-3 s. Timeouts: 2 s to connect, 3 s for the response. Settings changes the server address
-(default `http://localhost:8084`).
+The screen shows the room, and the header whether the server answers (checked every 5 s). The same card is
+ignored for 3 s. Timeouts: 2 s to connect, 3 s for the response.
+
+## Settings: room and server
+
+- **Room** (default C-301): C-301 to C-310 plus every room that has a reader or a session. Save uses one
+  device per room (`PHONE-C301`, `PHONE-C302`, ...). A room without one is registered with `POST /devices`,
+  and its key is kept in the app's private storage. If that fails, the room does not change.
+- **New key** gets a new key for the chosen room (`POST /devices/{id}/key`): when the device is registered but
+  this phone has no key for it (app reinstalled), or READER REFUSED. The old key stops working at once.
+- **Server address** (default `http://localhost:8084`).
+
+TEMPORARY: registering sends `X-User-Role: DIRECTOR`, so whoever holds the phone can register readers. This
+goes away with proper login, like the other temporary headers (see the checkin-service README).
 
 ## Setup
 
@@ -39,7 +50,7 @@ Needs JDK 17 and an Android SDK with `platforms;android-36` and `build-tools;36.
 Android 7 or newer, NFC on, USB debugging on and allowed (`adb devices` must say `device`).
 
 ```bash
-# 1. Register the reader (DIRECTOR only, TEMPORARY headers, see the checkin-service README). The key is shown once.
+# 1. Register the default C-301 reader; other rooms are registered from the app (DIRECTOR only, TEMPORARY headers, see the checkin-service README). The key is shown once.
 curl -s -X POST http://localhost:8084/devices \
   -H 'X-User-Id: dir-1' -H 'X-User-Role: DIRECTOR' -H 'Content-Type: application/json' \
   -d '{"deviceId":"PHONE-C301","room":"C-301"}'
@@ -56,7 +67,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./run.sh
 ```
 
-The key is compiled into the APK: do not share the APK. A lost key is replaced with
+The C-301 key is compiled into the APK: do not share the APK. A lost key is replaced with
 `POST /devices/PHONE-C301/key`; then rebuild.
 
 ## Manual test
@@ -78,7 +89,7 @@ If two sessions run in one room at the same time, the one that started first tak
 | Symptom | Fix |
 |---|---|
 | "Server not reachable" / NOT CONNECTED | cable unplugged or phone restarted: `./run.sh`; is checkin-service up on 8084? |
-| "this reader is not registered" | register the device, or the APK was built without its key |
+| "... is not registered" / No device key | Settings, choose the room, Save (or New key) |
 | nothing happens on a tap | NFC off, or a 125 kHz card: phones read 13.56 MHz only |
 | the UID changes on every tap | the card uses a random UID and cannot be enrolled |
 | no beep | media volume is at zero; the phone still vibrates |

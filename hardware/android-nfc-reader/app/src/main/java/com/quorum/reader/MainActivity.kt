@@ -16,13 +16,13 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.Settings
-import android.text.InputType
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
-import android.widget.FrameLayout
+import android.widget.Spinner
 import android.widget.TextView
 import java.text.ParseException
 import java.text.SimpleDateFormat
@@ -76,7 +76,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         uidText = findViewById(R.id.uid)
         roomText = findViewById(R.id.room)
         linkText = findViewById(R.id.link)
-        findViewById<Button>(R.id.settings).setOnClickListener { editServer() }
+        findViewById<Button>(R.id.settings).setOnClickListener { openSettings() }
         nfc = NfcAdapter.getDefaultAdapter(this)
         tone = try {
             ToneGenerator(AudioManager.STREAM_MUSIC, ToneGenerator.MAX_VOLUME)
@@ -143,6 +143,7 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
 
     private fun ready() {
         val adapter = nfc
+        roomText.text = "Room ${room()}"
         paint(getColor(R.color.page), getColor(R.color.text))
         panel.setOnClickListener(null)
         panel.isClickable = false
@@ -152,9 +153,9 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
                 text("NFC is off", null, null, "Touch here to open the NFC settings and turn it on.")
                 panel.setOnClickListener { startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
             }
-            BuildConfig.DEVICE_KEY.isEmpty() -> text("No device key", null, null,
-                "Build the app with deviceKey in reader.properties.")
-            else -> text("Tap your card", null, null, "Hold it flat against the back of the phone.")
+            keyOf(deviceIdFor(room())) == null -> text("No device key", null, null,
+                "Open Settings, choose the room and press New key.")
+            else -> text("Tap your card", "Room ${room()}", null, "Hold it flat against the back of the phone.")
         }
     }
 
@@ -224,14 +225,24 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
 
     private fun base(): String = prefs().getString("base", null) ?: DEFAULT_BASE
 
-    private fun server() = Server(base(), BuildConfig.DEVICE_KEY)
+    private fun room(): String = prefs().getString("room", null) ?: DEFAULT_ROOM
+
+    /** The key got for this reader in the app, else the one compiled in if it is this reader's. */
+    private fun keyOf(deviceId: String): String? = prefs().getString("key.$deviceId", null)
+        ?: BuildConfig.DEVICE_KEY.takeIf { it.substringBefore('.') == deviceId }
+
+    private fun server() = Server(base(), keyOf(deviceIdFor(room())).orEmpty())
 
     private fun updateLink() {
+        val room = room()
+        val deviceId = deviceIdFor(room)
         val status = try {
-            val room = server().room()
-            main.post { roomText.text = if (room == null) "Quorum Reader" else "Room $room" }
-            if (room == null) "Server reached, but this reader is not registered"
-            else "Connected as " + BuildConfig.DEVICE_KEY.substringBefore('.')
+            val registered = server().devices()[deviceId]
+            when {
+                registered == null -> "Server reached, but $deviceId is not registered"
+                !sameRoom(registered, room) -> "$deviceId is registered for room $registered"
+                else -> "Connected as $deviceId"
+            }
         } catch (e: Exception) {
             "Server not reachable"
         }
@@ -241,32 +252,75 @@ class MainActivity : Activity(), NfcAdapter.ReaderCallback {
         }
     }
 
-    private fun editServer() {
-        val field = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setText(base())
-            setSelection(text.length)
-            contentDescription = "Server address"
+    /** Fetches the rooms first; without the server the dropdown has the usual rooms only. */
+    private fun openSettings() = link.execute {
+        val known = try {
+            server().devices().values + server().sessionRooms()
+        } catch (e: Exception) {
+            emptyList()
         }
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val box = FrameLayout(this).apply {
-            setPadding(pad, pad / 4, pad, 0)
-            addView(field)
+        main.post { if (!isFinishing) editSettings(roomChoices(known, room())) }
+    }
+
+    private fun editSettings(rooms: List<String>) {
+        val form = layoutInflater.inflate(R.layout.settings, null)
+        val roomField = form.findViewById<Spinner>(R.id.room_field)
+        val address = form.findViewById<EditText>(R.id.address_field)
+        roomField.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, rooms).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        roomField.setSelection(rooms.indexOfFirst { sameRoom(it, room()) }.coerceAtLeast(0))
+        address.setText(base())
+        val save = { newKey: Boolean ->
+            prefs().edit().putString("base", address.text.toString().trim().ifEmpty { DEFAULT_BASE }).apply()
+            val chosen = rooms[roomField.selectedItemPosition]
+            link.execute { useRoom(chosen, newKey) }
         }
         AlertDialog.Builder(this)
-            .setTitle("Server address")
-            .setMessage("With the USB cable and run.sh, keep $DEFAULT_BASE.")
-            .setView(box)
-            .setPositiveButton("Save") { _, _ ->
-                prefs().edit().putString("base", field.text.toString().trim().ifEmpty { DEFAULT_BASE }).apply()
-                link.execute { updateLink() }
-            }
-            .setNeutralButton("Use default") { _, _ ->
-                prefs().edit().remove("base").apply()
-                link.execute { updateLink() }
-            }
+            .setTitle("Settings")
+            .setView(form)
+            .setPositiveButton("Save") { _, _ -> save(false) }
+            .setNeutralButton("New key") { _, _ -> save(true) }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    /** Registers the room's reader when needed. The room changes only when its reader is usable. */
+    private fun useRoom(room: String, newKey: Boolean) {
+        val deviceId = deviceIdFor(room)
+        val problem: String? = try {
+            val server = server()
+            val step = roomStep(room, server.devices()[deviceId], keyOf(deviceId) != null)
+            val key = when {
+                step == RoomStep.REGISTER -> server.register(deviceId, room)
+                step == RoomStep.NAME_TAKEN -> null
+                newKey -> server.newKey(deviceId)
+                else -> null
+            }
+            if (key != null) prefs().edit().putString("key.$deviceId", key).apply()
+            when {
+                step == RoomStep.NAME_TAKEN -> "$deviceId is already registered for another room."
+                step == RoomStep.NEW_KEY_NEEDED && key == null -> "$deviceId is already registered and this phone " +
+                    "has no key for it. Press New key to take it over; its old key then stops working."
+                else -> null
+            }
+        } catch (e: Exception) {
+            "Could not change the room: ${e.message}"
+        }
+        if (problem == null) {
+            prefs().edit().putString("room", room).apply()
+            Log.i(LOG, "room $room as $deviceId")
+        }
+        updateLink()
+        main.post {
+            if (isFinishing) return@post
+            main.removeCallbacks(showReady)
+            ready()
+            if (problem != null) {
+                AlertDialog.Builder(this).setTitle("Room $room").setMessage(problem)
+                    .setPositiveButton("OK", null).show()
+            }
+        }
     }
 
     private companion object {
