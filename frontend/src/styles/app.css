@@ -219,35 +219,6 @@ input {
   font-weight: 700;
 }
 
-.signin-roles {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  height: var(--control-height);
-  padding: 4px;
-  border-radius: var(--radius-control);
-  background: var(--color-sidebar-active);
-}
-
-.signin-roles button {
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-sidebar-text);
-  cursor: pointer;
-}
-
-.signin-roles button:hover {
-  color: #fff;
-}
-
-.signin-roles button[aria-checked='true'] {
-  background: var(--color-accent);
-  color: #fff;
-  font-weight: 600;
-}
-
 .signin-input {
   width: 100%;
   height: var(--control-height);
@@ -410,6 +381,13 @@ input {
 .btn-primary:disabled {
   background: var(--color-accent-hover);
   opacity: 0.85;
+}
+
+/* Disabled because something is missing, as opposed to busy saving. */
+.btn-primary:disabled:not([aria-busy='true']) {
+  background: var(--color-track);
+  color: var(--color-text-secondary);
+  opacity: 1;
 }
 
 .btn-secondary {
@@ -774,7 +752,7 @@ input {
   }
 }
 
-/* ---------- Segmented control ---------- */
+/* ---------- Segmented control (components/Segmented.tsx) ---------- */
 .segmented {
   display: inline-flex;
   padding: 4px;
@@ -783,26 +761,105 @@ input {
 }
 
 .segmented button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   height: 34px;
   padding: 0 14px;
   border: 0;
   border-radius: 7px;
   background: transparent;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--color-text-secondary);
   cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-.segmented button:hover {
+.segmented button:hover:not(:disabled) {
+  background: #dfe2e7;
   color: var(--color-text);
 }
 
 .segmented button[aria-pressed='true'] {
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-weight: 600;
-  box-shadow: 0 0 0 1px var(--color-border);
+  background: var(--color-accent);
+  color: #fff;
+}
+
+.segmented button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--color-accent-hover);
+  color: #fff;
+}
+
+.segmented button.segmented-success[aria-pressed='true'],
+.segmented button.segmented-success[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--color-success);
+}
+
+.segmented button.segmented-error[aria-pressed='true'],
+.segmented button.segmented-error[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--color-error);
+}
+
+/* The neighbouring button must not paint over the ring. */
+.segmented button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+.segmented button:disabled {
+  cursor: default;
+}
+
+.segmented button:disabled:not([aria-pressed='true']) {
+  color: #a3a7b2;
+}
+
+.segmented button[aria-pressed='true']:disabled {
+  opacity: 0.75;
+}
+
+.segmented .spinner {
+  width: 12px;
+  height: 12px;
+  border-color: rgba(22, 24, 29, 0.15);
+  border-top-color: var(--color-text-secondary);
+}
+
+.segmented-wide {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: var(--control-height);
+}
+
+.segmented-wide button {
+  height: auto;
+  padding: 0 8px;
+}
+
+.segmented-small button {
+  height: 28px;
+  font-size: 13.5px;
+}
+
+.segmented-dark {
+  background: var(--color-sidebar-active);
+}
+
+.segmented-dark button {
+  font-size: 13px;
+  color: var(--color-sidebar-text);
+}
+
+.segmented-dark button:hover:not(:disabled) {
+  background: #3a3e47;
+  color: #fff;
+}
+
+/* A maroon ring is too dark to see on the sidebar. */
+.segmented-dark button:focus-visible {
+  outline-color: #fff;
 }
 
 /* ---------- Drives page ---------- */
@@ -1577,16 +1634,6 @@ select.input:disabled {
   color: var(--color-text);
 }
 
-.segmented-wide {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  height: var(--control-height);
-}
-
-.segmented-wide button {
-  height: 36px;
-}
-
 .current-mark {
   display: flex;
   flex-wrap: wrap;
@@ -1786,7 +1833,7 @@ select.input:disabled {
     display: none;
   }
 
-  .signin-roles {
+  .signin .segmented {
     width: 190px;
   }
 
@@ -2063,7 +2110,6 @@ select.input:disabled {
 .segmented-count {
   margin-left: 6px;
   font-weight: 600;
-  color: var(--color-text-secondary);
 }
 
 .sheet-table {
@@ -2098,73 +2144,6 @@ select.input:disabled {
 .sheet-no-match {
   text-align: center;
   color: var(--color-text-secondary);
-}
-
-/* Compact segmented Present / Absent control: neutral until a mark exists. */
-.mark-toggle {
-  display: inline-flex;
-  border: 1px solid var(--color-input-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  overflow: hidden;
-}
-
-.mark-toggle button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 14px;
-  border: 0;
-  background: transparent;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-}
-
-.mark-toggle button + button {
-  border-left: 1px solid var(--color-input-border);
-}
-
-.mark-toggle button:hover:not(:disabled) {
-  background: var(--color-page);
-  color: var(--color-text);
-}
-
-.mark-toggle button:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline-offset: -2px;
-}
-
-.mark-toggle button.mark-present[aria-pressed='true'] {
-  background: var(--color-success);
-  color: #fff;
-}
-
-.mark-toggle button.mark-absent[aria-pressed='true'] {
-  background: var(--color-error);
-  color: #fff;
-}
-
-.mark-toggle button:disabled {
-  cursor: default;
-}
-
-.mark-toggle button:disabled:not([aria-pressed='true']) {
-  color: #a3a7b2;
-}
-
-.mark-toggle button[aria-pressed='true']:disabled {
-  opacity: 0.75;
-}
-
-.mark-toggle .spinner {
-  width: 12px;
-  height: 12px;
-  border-color: rgba(22, 24, 29, 0.15);
-  border-top-color: var(--color-text-secondary);
 }
 
 .panel-confirm-accent {

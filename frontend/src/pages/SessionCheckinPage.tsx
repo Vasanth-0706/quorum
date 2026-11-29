@@ -24,6 +24,7 @@ import { Button, buttonClass } from '../components/Button';
 import { ChevronLeftIcon, SearchIcon, UploadIcon, UserIcon } from '../components/Icons';
 import { ImportReportView } from '../components/ImportReport';
 import { InlineUpload } from '../components/InlineUpload';
+import { Segmented } from '../components/Segmented';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States';
 import { StatusPill } from '../components/StatusPill';
 import { formatClock, formatDriveDate, formatInstant, formatTimeRange } from '../time';
@@ -395,19 +396,20 @@ export function SessionCheckinPage() {
                       onChange={(e) => setQuery(e.target.value)}
                     />
                   </label>
-                  <div className="segmented" role="group" aria-label="Show">
-                    {FILTERS.map((f) => (
-                      <button
-                        key={f.value}
-                        type="button"
-                        aria-pressed={filter === f.value}
-                        onClick={() => setFilter(f.value)}
-                      >
-                        {f.label}
-                        <span className="segmented-count">{data ? counts[f.value] : ''}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <Segmented
+                    label="Show"
+                    value={filter}
+                    onChange={setFilter}
+                    options={FILTERS.map((f) => ({
+                      value: f.value,
+                      label: (
+                        <>
+                          {f.label}
+                          <span className="segmented-count">{data ? counts[f.value] : ''}</span>
+                        </>
+                      ),
+                    }))}
+                  />
                 </div>
               </div>
             )}
@@ -578,30 +580,17 @@ function SheetRowView({ row, divider, fresh, pending, error, disabled, onMark }:
           )}
         </td>
         <td>
-          <div className="mark-toggle" role="group" aria-label={`Mark ${label}`}>
-            <button
-              type="button"
-              className="mark-present"
-              aria-pressed={row.status === 'PRESENT'}
-              aria-busy={pending === true || undefined}
-              disabled={disabled}
-              onClick={() => row.status !== 'PRESENT' && onMark(true)}
-            >
-              {pending === true && <span className="spinner" aria-hidden="true" />}
-              Present
-            </button>
-            <button
-              type="button"
-              className="mark-absent"
-              aria-pressed={row.status === 'ABSENT'}
-              aria-busy={pending === false || undefined}
-              disabled={disabled}
-              onClick={() => row.status !== 'ABSENT' && onMark(false)}
-            >
-              {pending === false && <span className="spinner" aria-hidden="true" />}
-              Absent
-            </button>
-          </div>
+          <Segmented
+            small
+            label={`Mark ${label}`}
+            value={row.status === 'PRESENT' ? true : row.status === 'ABSENT' ? false : null}
+            onChange={onMark}
+            disabled={disabled}
+            options={[
+              { value: true, label: 'Present', tone: 'success', busy: pending === true },
+              { value: false, label: 'Absent', tone: 'error', busy: pending === false },
+            ]}
+          />
         </td>
         <td>{row.source ? <SourceBadge source={row.source} /> : <span className="value-empty">—</span>}</td>
         <td title={row.markedBy ? `by ${row.markedBy}` : undefined}>
