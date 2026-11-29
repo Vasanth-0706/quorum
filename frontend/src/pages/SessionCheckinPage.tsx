@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import {
   ApiError,
+  createCorrection,
   errorText,
   getAttendanceSheet,
   getDrive,
@@ -21,6 +22,7 @@ import { useSignIn } from '../auth';
 import { Badge, SourceBadge } from '../components/Badge';
 import { Banner } from '../components/Banner';
 import { Button, buttonClass } from '../components/Button';
+import { Field } from '../components/Field';
 import { ChevronLeftIcon, SearchIcon, UploadIcon, UserIcon } from '../components/Icons';
 import { ImportReportView } from '../components/ImportReport';
 import { InlineUpload } from '../components/InlineUpload';
@@ -33,6 +35,7 @@ import { useResource } from '../useResource';
 const POLL_MS = 5000;
 const HIGHLIGHT_MS = 2400;
 const BULK_PARALLEL = 4;
+const REASON_MAX = 500;
 
 type Filter = 'ALL' | SheetStatus;
 
@@ -43,7 +46,7 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'NOT_MARKED', label: 'Not marked' },
 ];
 
-/** A manual mark saved from this page, shown until the next sheet poll carries it (or something newer). */
+/** A mark or correction saved from this page, shown until the next sheet poll carries it (or something newer). */
 interface LocalMark {
   status: SheetStatus;
   source: MarkSource;
@@ -99,6 +102,8 @@ export function SessionCheckinPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('ALL');
   const [panel, setPanel] = useState<'upload' | 'confirm' | null>(null);
+  /** The already-marked student being changed; it needs a reason and goes through POST /corrections. */
+  const [change, setChange] = useState<{ studentId: string; present: boolean } | null>(null);
   const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [upload, setUpload] = useState<{ report: ImportReport; checkedAt: Date } | null>(null);
@@ -108,13 +113,14 @@ export function SessionCheckinPage() {
     setPending(new Map());
     setRowErrors(new Map());
     setPanel(null);
+    setChange(null);
     setUpload(null);
     setNotice(null);
   }, [sessionId]);
 
   const data = sheet.state.kind === 'ready' ? sheet.state.data : null;
 
-  // The server's row, unless a manual mark saved here is newer than what the last poll returned.
+  // The server's row, unless a mark or correction saved here is newer than what the last poll returned.
   const rows: SheetRow[] = useMemo(() => {
     if (!data) return [];
     return data.students.map((row) => {
@@ -215,6 +221,29 @@ export function SessionCheckinPage() {
         next.delete(studentId);
         return next;
       });
+    }
+  }
+
+  /** Throws on failure: the reason form stays open and shows the message. */
+  async function correct(studentId: string, present: boolean, reason: string) {
+    const saved = await createCorrection({ sessionId, studentId, present, reason });
+    setLocal((l) =>
+      new Map(l).set(studentId, {
+        status: saved.newPresent ? 'PRESENT' : 'ABSENT',
+        source: 'CORRECTION',
+        markedAt: saved.correctedAt,
+        markedBy: saved.correctedBy,
+      }),
+    );
+    setChange(null);
+  }
+
+  function clickMark(row: SheetRow, present: boolean) {
+    if (row.status === 'NOT_MARKED') {
+      setChange(null);
+      void mark(row.studentId, present);
+    } else {
+      setChange({ studentId: row.studentId, present });
     }
   }
 
@@ -332,7 +361,7 @@ export function SessionCheckinPage() {
               Attendance sheet
             </h2>
             <p className="card-head-sub">
-              Shortlisted students of {roundLabel}. Saved as soon as you click; card taps appear by themselves.
+              Shortlisted students of {roundLabel}. Clicks save at once; changing a mark asks for a reason.
             </p>
           </div>
           <div className="card-head-actions">
@@ -501,7 +530,10 @@ export function SessionCheckinPage() {
                           pending={pending.get(r.studentId)}
                           error={rowErrors.get(r.studentId)}
                           disabled={cancelled || pending.has(r.studentId)}
-                          onMark={(present) => void mark(r.studentId, present)}
+                          change={change?.studentId === r.studentId ? change.present : undefined}
+                          onMark={(present) => clickMark(r, present)}
+                          onCorrect={(present, reason) => correct(r.studentId, present, reason)}
+                          onCancelChange={() => setChange(null)}
                         />
                       ))
                     )}
@@ -541,11 +573,28 @@ interface SheetRowViewProps {
   pending: boolean | undefined;
   error: string | undefined;
   disabled: boolean;
+  /** The new value while the reason form is open under this row. */
+  change: boolean | undefined;
   onMark: (present: boolean) => void;
+  onCorrect: (present: boolean, reason: string) => Promise<void>;
+  onCancelChange: () => void;
 }
 
-function SheetRowView({ row, divider, fresh, pending, error, disabled, onMark }: SheetRowViewProps) {
+function SheetRowView({
+  row,
+  divider,
+  fresh,
+  pending,
+  error,
+  disabled,
+  change,
+  onMark,
+  onCorrect,
+  onCancelChange,
+}: SheetRowViewProps) {
   const label = row.name ?? row.studentId;
+  // Nothing left to change once the row already shows the new value (e.g. corrected elsewhere).
+  const changing = change !== undefined && row.status === (change ? 'ABSENT' : 'PRESENT') ? change : undefined;
   return (
     <>
       {divider && (
@@ -602,7 +651,94 @@ function SheetRowView({ row, divider, fresh, pending, error, disabled, onMark }:
           {row.markedBy && <span className="cell-sub">{row.markedBy}</span>}
         </td>
       </tr>
+      {changing !== undefined && !disabled && (
+        <tr>
+          <td colSpan={6} className="cell-panel">
+            <ChangeReason
+              key={String(changing)}
+              studentId={row.studentId}
+              label={label}
+              present={changing}
+              onSave={(reason) => onCorrect(changing, reason)}
+              onCancel={onCancelChange}
+            />
+          </td>
+        </tr>
+      )}
     </>
+  );
+}
+
+interface ChangeReasonProps {
+  studentId: string;
+  label: string;
+  present: boolean;
+  onSave: (reason: string) => Promise<void>;
+  onCancel: () => void;
+}
+
+function ChangeReason({ studentId, label, present, onSave, onCancel }: ChangeReasonProps) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => inputRef.current?.focus(), []);
+  const value = present ? 'Present' : 'Absent';
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!reason.trim()) {
+      setError('A reason is required');
+      inputRef.current?.focus();
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(reason.trim());
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.status === 404
+          ? 'Not saved: attendance-service has not received this session yet. Try again in a moment.'
+          : `Not saved. ${errorText(e)}`,
+      );
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form
+      className="panel panel-confirm panel-confirm-accent"
+      aria-label={`Change ${label} to ${value}`}
+      noValidate
+      onSubmit={submit}
+      onKeyDown={(e) => e.key === 'Escape' && !saving && onCancel()}
+    >
+      <Field
+        id={`reason-${studentId}`}
+        label={`Why change ${label} to ${value}?`}
+        error={error}
+        helper="Saved as a correction and kept in the Corrections history."
+      >
+        <input
+          ref={inputRef}
+          className="input"
+          type="text"
+          maxLength={REASON_MAX}
+          autoComplete="off"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </Field>
+      <div className="panel-actions">
+        <Button variant="secondary" small disabled={saving} onClick={onCancel}>
+          Keep as is
+        </Button>
+        <Button type="submit" small loading={saving} loadingText="Saving">
+          Change to {value}
+        </Button>
+      </div>
+    </form>
   );
 }
 
