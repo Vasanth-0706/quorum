@@ -10,6 +10,15 @@ public interface MarkRepository extends JpaRepository<Mark, Long> {
 
     Optional<Mark> findFirstBySessionIdAndStudentIdOrderByVersionDesc(Long sessionId, String studentId);
 
+    Optional<Mark> findFirstBySessionIdAndStudentIdAndSourceNotOrderByVersionDesc(Long sessionId, String studentId,
+                                                                                  Mark.Source source);
+
+    Optional<Mark> findFirstBySessionIdAndStudentIdAndSourceOrderByCorrectionVersionDesc(Long sessionId,
+                                                                                         String studentId,
+                                                                                         Mark.Source source);
+
+    Optional<Mark> findByMarkId(String markId);
+
     boolean existsBySessionIdAndStudentIdAndSource(Long sessionId, String studentId, Mark.Source source);
 
     boolean existsByMarkId(String markId);

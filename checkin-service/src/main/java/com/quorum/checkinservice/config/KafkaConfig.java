@@ -46,6 +46,11 @@ public class KafkaConfig {
     }
 
     @Bean
+    public NewTopic correctionEventsDltTopic() {
+        return TopicBuilder.name(Topics.CORRECTION_EVENTS_DLT).partitions(3).replicas(1).build();
+    }
+
+    @Bean
     public DefaultErrorHandler kafkaErrorHandler(KafkaProperties kafkaProperties,
                                                  @Value("${quorum.kafka.retry.interval-ms:1000}") long intervalMs,
                                                  @Value("${quorum.kafka.retry.attempts:2}") long retries) {

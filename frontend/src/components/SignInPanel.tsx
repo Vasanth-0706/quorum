@@ -1,4 +1,5 @@
 import { ROLE_LABEL, setSignIn, useSignIn, USER_ID_MAX, type Role } from '../auth';
+import { Segmented } from './Segmented';
 
 const ROLES: Role[] = ['COORDINATOR', 'DIRECTOR'];
 
@@ -19,19 +20,14 @@ export function SignInPanel() {
         <span className="signin-temp">Temporary</span>
       </div>
 
-      <div className="signin-roles" role="radiogroup" aria-label="Role">
-        {ROLES.map((role) => (
-          <button
-            key={role}
-            type="button"
-            role="radio"
-            aria-checked={signIn.role === role}
-            onClick={() => setSignIn({ ...signIn, role })}
-          >
-            {ROLE_LABEL[role]}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        wide
+        onDark
+        label="Role"
+        value={signIn.role}
+        onChange={(role) => setSignIn({ ...signIn, role })}
+        options={ROLES.map((role) => ({ value: role, label: ROLE_LABEL[role] }))}
+      />
 
       <label className="visually-hidden" htmlFor="signin-user">
         User id

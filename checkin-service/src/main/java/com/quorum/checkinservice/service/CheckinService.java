@@ -96,8 +96,8 @@ public class CheckinService {
         SessionView session = match.running().get();
         Optional<Mark> latest = marks.latest(session.getSessionId(), studentId);
         // A second tap never adds a mark. Neither does a tap after a coordinator marked the student
-        // absent following an earlier tap: the reader must not undo a manual decision.
-        if (latest.isPresent() && (latest.get().isPresent()
+        // absent following an earlier tap: the reader must not undo a manual decision or a correction.
+        if (latest.isPresent() && (marks.presentOrCorrected(session.getSessionId(), studentId)
                 || marks.hasMark(session.getSessionId(), studentId, Source.RFID))) {
             return new TapOutcome(TapResult.ALREADY_MARKED, device, uid, studentId, session, latest.get(), at);
         }

@@ -9,12 +9,13 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.time.Instant;
 
 /**
  * REQ-F12: who changed a student's mark in a session, when, from what, to what and why.
- * Never updated. The new value is also stored as the latest attendance_mark (source CORRECTION).
+ * Never updated (only eventId is filled in later). The new value is also stored as the latest attendance_mark (source CORRECTION).
  */
 @Entity
 @Table(name = "correction", indexes = @Index(name = "idx_correction_session", columnList = "session_id"))
@@ -57,6 +58,11 @@ public class Correction {
 
     @Column(name = "mark_version", nullable = false)
     private int markVersion;
+
+    /** The ATTENDANCE_CORRECTED that carries it; null until queued in the outbox. */
+    @Setter
+    @Column(name = "event_id", length = 36)
+    private String eventId;
 
     public Correction(Long sessionId, String studentId, Boolean oldPresent, boolean newPresent, String reason,
                       String actorId, String actorRole, Instant correctedAt, String markId, int markVersion) {

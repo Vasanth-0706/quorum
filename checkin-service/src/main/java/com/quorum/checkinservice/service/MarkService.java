@@ -59,6 +59,37 @@ public class MarkService {
         return mark;
     }
 
+    /** Appends a correction made by attendance-service as the next version. Nothing is published. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Mark recordCorrection(String markId, long sessionId, long roundId, String studentId, boolean present,
+                                 String markedBy, Instant markedAt, int correctionVersion) {
+        int version = latest(sessionId, studentId).map(Mark::getVersion).orElse(0) + 1;
+        return marks.saveAndFlush(Mark.correction(markId, sessionId, roundId, studentId, version, present, markedBy,
+                markedAt, clock.instant(), correctionVersion));
+    }
+
+    /** The latest mark made here (RFID, MANUAL or FILE), corrections left out. */
+    public Optional<Mark> latestOwn(long sessionId, String studentId) {
+        return marks.findFirstBySessionIdAndStudentIdAndSourceNotOrderByVersionDesc(sessionId, studentId,
+                Source.CORRECTION);
+    }
+
+    /** True if the student is present, or was until a correction: a tap or a file adds nothing then. */
+    public boolean presentOrCorrected(long sessionId, String studentId) {
+        return latest(sessionId, studentId).map(Mark::isPresent).orElse(false)
+                || latestOwn(sessionId, studentId).map(Mark::isPresent).orElse(false);
+    }
+
+    /** attendance-service's version number of the newest stored correction, 0 if none. */
+    public int latestCorrectionVersion(long sessionId, String studentId) {
+        return marks.findFirstBySessionIdAndStudentIdAndSourceOrderByCorrectionVersionDesc(sessionId, studentId,
+                Source.CORRECTION).map(Mark::getCorrectionVersion).orElse(0);
+    }
+
+    public Optional<Mark> find(String markId) {
+        return marks.findByMarkId(markId);
+    }
+
     public Optional<Mark> latest(long sessionId, String studentId) {
         return marks.findFirstBySessionIdAndStudentIdOrderByVersionDesc(sessionId, studentId);
     }

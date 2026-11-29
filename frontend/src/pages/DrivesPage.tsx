@@ -5,6 +5,7 @@ import { Banner } from '../components/Banner';
 import { Button, buttonClass } from '../components/Button';
 import { DayTrack } from '../components/DayTrack';
 import { AlertIcon, CalendarIcon, PlusIcon, SearchIcon } from '../components/Icons';
+import { Segmented } from '../components/Segmented';
 import { StatusPill } from '../components/StatusPill';
 import { useHealth } from '../health';
 import { DAY_RANGE_TEXT, formatDriveDate, toMinutes, todayIso } from '../time';
@@ -119,13 +120,7 @@ export function DrivesPage() {
 
       <section className="card" aria-label="Drives">
         <div className="toolbar">
-          <div className="segmented" role="group" aria-label="Show drives">
-            {FILTERS.map((f) => (
-              <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <Segmented label="Show drives" options={FILTERS} value={filter} onChange={setFilter} />
           <div className="search">
             <SearchIcon size={16} />
             <label htmlFor="drive-search" className="visually-hidden">

@@ -8,7 +8,7 @@ Independent services talk only through Kafka topics and each owns its own MySQL 
 | Service | Stack | Port | Database | Does |
 |---|---|---|---|---|
 | placement-service | Java 17, Spring Boot | 8081 | `quorum_placement` | drives, rounds, sessions → `drive-events` |
-| attendance-service | Java 17, Spring Boot | 8082 | `quorum_attendance` | decides OD, corrections → `od-events` |
+| attendance-service | Java 17, Spring Boot | 8082 | `quorum_attendance` | decides OD, corrections → `od-events`, `correction-events` |
 | timetable-service | Java 17, Spring Boot | 8083 | `quorum_timetable` | timetables, shortlists, clashes → `clash-events` |
 | checkin-service | Java 17, Spring Boot | 8084 | `quorum_checkin` | RFID readers, cards, marks → `checkin-events`; round rosters and the attendance sheet |
 | import-service | Python 3.12, FastAPI | 8090 | `quorum_import` | Excel/CSV uploads → `import-events` |
@@ -40,8 +40,8 @@ If a local MySQL already uses port 3306, add `MYSQL_HOST_PORT=3307` to `.env`; t
 themselves talk to MySQL inside the compose network, so nothing else changes.
 
 Start-up order is handled by healthchecks: Kafka and MySQL → `kafka-init` (a one-shot container that
-creates `drive-events`, `import-events`, `clash-events`, `checkin-events`, `od-events` with 3 partitions,
-each with its `.DLT` topic, then exits 0) → the five services → the frontend. Every container runs
+creates `drive-events`, `import-events`, `clash-events`, `checkin-events`, `od-events`,
+`correction-events` with 3 partitions, each with its `.DLT` topic, then exits 0) → the five services → the frontend. Every container runs
 with `TZ=Asia/Kolkata`; attendance- and checkin-service also default `quorum.time-zone` to
 Asia/Kolkata (override with `QUORUM_TIME_ZONE`).
 

@@ -10,9 +10,9 @@ attendance-service turns the marks into OD. The service never calls another serv
 | Port | 8084 |
 | Stack | Java 17, Spring Boot 4.1.1, Spring Data JPA, spring-kafka, Bean Validation, spring-security-crypto (BCrypt only) |
 | Database | MySQL `quorum_checkin` (created on first start, tables by Hibernate `ddl-auto=update`) |
-| Consumes | `drive-events` (sessions), `import-events` (ATTENDANCE_UPLOADED, SHORTLIST_UPLOADED); consumer group `checkin-service` |
+| Consumes | `drive-events` (sessions), `import-events` (ATTENDANCE_UPLOADED, SHORTLIST_UPLOADED), `correction-events` (ATTENDANCE_CORRECTED); consumer group `checkin-service` |
 | Produces | `checkin-events` (ATTENDANCE_MARKED, key = sessionId, 3 partitions) through a transactional outbox |
-| Dead letters | `drive-events.DLT`, `import-events.DLT` |
+| Dead letters | `drive-events.DLT`, `import-events.DLT`, `correction-events.DLT` |
 | Reader firmware | [`hardware/esp32-rc522-reader`](../hardware/esp32-rc522-reader/README.md), [`hardware/esp8266-rc522-reader`](../hardware/esp8266-rc522-reader/README.md), [`hardware/android-nfc-reader`](../hardware/android-nfc-reader/README.md) |
 
 ## Setup
@@ -59,6 +59,7 @@ interfaces by default. Allow port 8084 through the laptop's firewall if the read
 | `RosterFlowTest` | on H2: SHORTLIST_UPLOADED builds the roster sorted by studentId, a new upload replaces it, a redelivered event changes nothing, old events without `students[]`, names from shortlist and attendance (newest wins, blank never clears), the sheet endpoint, cancelled session, 404, reads need no headers |
 | `RosterKafkaEndToEndTest` | embedded Kafka: the verbatim SHORTLIST_UPLOADED / ATTENDANCE_UPLOADED JSON import-service v0.2.1 produces → roster, names, FILE marks, sheet; redelivery is a no-op; a shortlist with a bad ID goes to `import-events.DLT` |
 | `CheckinKafkaEndToEndTest` | embedded Kafka: session in on drive-events → tap → ATTENDANCE_MARKED read by a consumer configured like attendance-service's and checked with its rules; upload → FILE mark; non-JSON to `import-events.DLT` |
+| `CorrectionSyncTest` | on H2: a correction shows on the sheet and its counts, is not published back, same eventId once, older versions ignored, a click that crossed a correction in flight, taps and re-uploads do not undo a correction |
 | `OutboxRelayTest` | relay ordering, stop at first failure, retries |
 
 ## Temporary auth (TEMPORARY, until proper login)
@@ -195,8 +196,13 @@ once on the wire, see the outbox) as ATTENDANCE_MARKED.
 | `RFID` | a tap | deviceId | tap time |
 | `MANUAL` | `POST /sessions/{id}/marks` | X-User-Id | server time |
 | `FILE` | import-events ATTENDANCE_UPLOADED | `import-service` | time stored (uploadedAt has no offset) |
+| `CORRECTION` | correction-events ATTENDANCE_CORRECTED | who corrected | when corrected |
 
 Corrections with the 14-day coordinator rule and reasons belong to attendance-service (`POST /corrections`).
+They arrive here as CORRECTION marks so the sheet always shows the latest version. A CORRECTION mark is
+the only kind that is not published on checkin-events. A click on the sheet is the other direction: a
+MANUAL mark with a new version in both services, but no row in attendance-service's `correction` table
+(no reason is asked for), so the Corrections history does not list it.
 
 ## Events consumed
 
@@ -211,6 +217,7 @@ in `processed_event`, so a redelivery changes nothing.
 | import-events `ATTENDANCE_UPLOADED` | FILE marks, below; non-empty names from `students[]` into `student_name` |
 | import-events `SHORTLIST_UPLOADED` | replaces the round's `round_roster` (below); non-empty names into `student_name` |
 | import-events `TIMETABLE_UPLOADED` | skipped |
+| correction-events `ATTENDANCE_CORRECTED` | CORRECTION mark, below |
 
 Both import events are read the same way: `studentIds[]` says who is in the upload (10 digits; one bad
 ID refuses the whole message and sends it to the DLT), and the optional, additive
@@ -232,6 +239,17 @@ blank name never clears a stored one.
 - latest mark already present → no new mark (nothing would change). Students not listed are left as they are.
 - session CANCELLED → the upload is skipped (logged): a cancelled session takes no new marks.
 - session not received yet → the upload waits in `pending_file_upload` and is applied when the session arrives.
+
+**CORRECTION marks.** Appended as the next version and stored even for a cancelled session.
+attendance-service numbers versions separately (`markVersion`), so it is never compared with the local
+`version`. An event is ignored (logged) when it is
+
+- older: a correction with the same or a higher `markVersion` is already stored (`correction_version`);
+- overtaken: a check-in mark newer than `afterMarkId` (the last check-in mark attendance-service had)
+  exists. That mark reaches attendance-service after the correction and is its latest version too.
+
+After a correction to absent of a student who was present, a tap answers ALREADY_MARKED and a file
+upload adds nothing. A click on the sheet or a newer correction still changes the mark.
 
 ### Errors and the DLT
 

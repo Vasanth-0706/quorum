@@ -16,6 +16,7 @@ import { Banner } from '../components/Banner';
 import { Button } from '../components/Button';
 import { Field } from '../components/Field';
 import { AlertIcon, PencilIcon } from '../components/Icons';
+import { Segmented } from '../components/Segmented';
 import { SessionPicker, useDriveDetail, type Pick } from '../components/SessionPicker';
 import { EmptyState, ErrorState, SkeletonRows } from '../components/States';
 import { formatDriveDate, formatInstant, formatTimeRange, daysSince, STUDENT_ID } from '../time';
@@ -91,7 +92,6 @@ export function CorrectionsPage() {
   const errors = {
     session: pick.sessionId ? undefined : 'Choose the session',
     studentId: !id ? 'Enter the student ID' : !STUDENT_ID.test(id) ? 'A student ID is exactly 10 digits' : undefined,
-    present: present === null ? 'Choose present or absent' : undefined,
     reason: !reason.trim() ? 'A reason is required' : undefined,
   };
   const invalid = Object.values(errors).some(Boolean);
@@ -115,6 +115,7 @@ export function CorrectionsPage() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setOutcome(null);
+    if (present === null) return; // Save is disabled until a value is chosen
     if (invalid) {
       setShowErrors(true);
       return;
@@ -124,7 +125,7 @@ export function CorrectionsPage() {
       const correction = await createCorrection({
         sessionId: pick.sessionId!,
         studentId: id,
-        present: present!,
+        present,
         reason: reason.trim(),
       });
       setOutcome({ kind: 'success', correction });
@@ -243,15 +244,16 @@ export function CorrectionsPage() {
               <span className="field-label" id="corr-present-label">
                 New value
               </span>
-              <div className="segmented segmented-wide" role="radiogroup" aria-labelledby="corr-present-label">
-                <button type="button" role="radio" aria-checked={present === true} onClick={() => setPresent(true)}>
-                  Present
-                </button>
-                <button type="button" role="radio" aria-checked={present === false} onClick={() => setPresent(false)}>
-                  Absent
-                </button>
-              </div>
-              {showErrors && errors.present && <p className="field-error">{errors.present}</p>}
+              <Segmented
+                wide
+                labelledBy="corr-present-label"
+                value={present}
+                onChange={setPresent}
+                options={[
+                  { value: true, label: 'Present' },
+                  { value: false, label: 'Absent' },
+                ]}
+              />
             </div>
           </div>
 
@@ -282,7 +284,7 @@ export function CorrectionsPage() {
           <span className="form-footer-note">
             Saving as <strong>{signIn.userId || 'no user id'}</strong>, {ROLE_LABEL[signIn.role]}
           </span>
-          <Button type="submit" loading={submitting} loadingText="Saving correction">
+          <Button type="submit" disabled={present === null} loading={submitting} loadingText="Saving correction">
             Save correction
           </Button>
         </div>

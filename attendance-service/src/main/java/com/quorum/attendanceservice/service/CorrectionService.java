@@ -23,7 +23,7 @@ import java.util.UUID;
  * REQ-F12, no approval step: a COORDINATOR may correct a mark until session date + 14 days
  * (inclusive), a DIRECTOR at any time. The correction is a new versioned mark that becomes the
  * latest one, plus a correction row with the old value, actor, time and reason; OD is recomputed
- * in the same transaction. "Today" is read from the injected Clock (zone quorum.time-zone).
+ * and ATTENDANCE_CORRECTED queued for checkin-service's sheet in the same transaction. "Today" is read from the injected Clock (zone quorum.time-zone).
  */
 @Service
 public class CorrectionService {
@@ -37,13 +37,15 @@ public class CorrectionService {
     private final SessionViewRepository sessions;
     private final CorrectionRepository corrections;
     private final MarkService marks;
+    private final CorrectionPublisher publisher;
     private final Clock clock;
 
     public CorrectionService(SessionViewRepository sessions, CorrectionRepository corrections, MarkService marks,
-                             Clock clock) {
+                             CorrectionPublisher publisher, Clock clock) {
         this.sessions = sessions;
         this.corrections = corrections;
         this.marks = marks;
+        this.publisher = publisher;
         this.clock = clock;
     }
 
@@ -62,6 +64,7 @@ public class CorrectionService {
                 .orElseThrow();
         Correction saved = corrections.save(new Correction(session.getSessionId(), request.studentId(), oldPresent,
                 request.present(), request.reason().trim(), actorId, role, now, mark.getMarkId(), mark.getVersion()));
+        publisher.publish(saved);
         log.info("{} {} corrected {} in session {}: {} -> {}", role, actorId, request.studentId(),
                 session.getSessionId(), oldPresent, request.present());
         return CorrectionResponse.from(saved);

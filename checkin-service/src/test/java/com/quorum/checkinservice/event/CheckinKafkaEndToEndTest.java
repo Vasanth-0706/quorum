@@ -2,6 +2,8 @@ package com.quorum.checkinservice.event;
 
 import com.quorum.checkinservice.MutableClock;
 import com.quorum.checkinservice.config.Topics;
+import com.quorum.checkinservice.entity.Mark;
+import com.quorum.checkinservice.repository.MarkRepository;
 import com.quorum.checkinservice.repository.SessionViewRepository;
 import com.quorum.checkinservice.service.CardService;
 import com.quorum.checkinservice.service.DeviceService;
@@ -54,7 +56,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @Import(MutableClock.Config.class)
 @EmbeddedKafka(partitions = 1, topics = {Topics.DRIVE_EVENTS, Topics.IMPORT_EVENTS, Topics.CHECKIN_EVENTS,
-        Topics.DRIVE_EVENTS_DLT, Topics.IMPORT_EVENTS_DLT})
+        Topics.DRIVE_EVENTS_DLT, Topics.IMPORT_EVENTS_DLT,
+        Topics.CORRECTION_EVENTS, Topics.CORRECTION_EVENTS_DLT})
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:checkin-kafka;MODE=MySQL;DB_CLOSE_DELAY=-1",
         "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
@@ -78,6 +81,8 @@ class CheckinKafkaEndToEndTest {
     CardService cards;
     @Autowired
     SessionViewRepository sessions;
+    @Autowired
+    MarkRepository marks;
 
     /** The consumer settings of attendance-service's application.properties. */
     private Consumer<String, JsonNode> attendanceStyleConsumer() {
@@ -171,6 +176,27 @@ class CheckinKafkaEndToEndTest {
             assertThat(file.get("source").asString()).isEqualTo("FILE");
             assertThat(file.get("markId").asString()).isNotEqualTo(rfid.get("markId").asString());
         }
+
+        // a correction from attendance-service becomes the latest mark; a bad one goes to the DLT first
+        String fileMarkId = marks.findFirstBySessionIdAndStudentIdOrderByVersionDesc(41L, B).orElseThrow().getMarkId();
+        try (KafkaProducer<String, String> p = new KafkaProducer<>(KafkaTestUtils.producerProps(broker),
+                new StringSerializer(), new StringSerializer())) {
+            p.send(new ProducerRecord<>(Topics.CORRECTION_EVENTS, "41", "not json")).get();
+            p.send(new ProducerRecord<>(Topics.CORRECTION_EVENTS, "41", """
+                    {"eventId":"k-1","eventType":"ATTENDANCE_CORRECTED","schemaVersion":1,
+                     "occurredAt":"2026-12-07T06:30:00.000Z","sessionId":41,"roundId":7,"studentId":"%s",
+                     "present":false,"source":"CORRECTION","markedBy":"coord-1","markedAt":"2026-12-07T06:30:00.000Z",
+                     "markId":"CORRECTION-%s","markVersion":2,"afterMarkId":"%s"}"""
+                    .formatted(B, UUID.randomUUID(), fileMarkId))).get();
+        }
+        deadline = System.currentTimeMillis() + 20_000;
+        while (marks.countBySessionId(41L) < 3 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(marks.findFirstBySessionIdAndStudentIdOrderByVersionDesc(41L, B)).hasValueSatisfying(m -> {
+            assertThat(m.getSource()).isEqualTo(Mark.Source.CORRECTION);
+            assertThat(m.isPresent()).isFalse();
+        });
 
         Map<String, Object> props = KafkaTestUtils.consumerProps(broker, "dlt-reader", false);
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
