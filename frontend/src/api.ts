@@ -152,7 +152,7 @@ export interface AttendanceMark {
 
 // ---------- Types: checkin-service ----------
 
-export type MarkSource = 'RFID' | 'MANUAL' | 'FILE';
+export type MarkSource = 'RFID' | 'MANUAL' | 'FILE' | 'CORRECTION';
 
 export interface CheckinMark {
   markId: string;

@@ -512,7 +512,7 @@ export function SessionCheckinPage() {
           </>
         )}
         <div className="card-footer">
-          <span>RFID = card tap · MANUAL = marked on this page · FILE = attendance upload</span>
+          <span>RFID = card tap · MANUAL = marked on this page · FILE = attendance upload · CORRECTION = changed with a reason</span>
           {data && (
             <span>
               {visible.length === rows.length ? `${rows.length} students` : `${visible.length} of ${rows.length} shown`}
