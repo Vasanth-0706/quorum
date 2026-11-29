@@ -14,6 +14,10 @@ public interface AttendanceMarkRepository extends JpaRepository<AttendanceMark, 
 
     Optional<AttendanceMark> findFirstBySessionIdAndStudentIdOrderByVersionDesc(Long sessionId, String studentId);
 
+    /** The last mark with another source than this one before the given version. */
+    Optional<AttendanceMark> findFirstBySessionIdAndStudentIdAndSourceNotAndVersionLessThanOrderByVersionDesc(
+            Long sessionId, String studentId, AttendanceMark.Source source, int version);
+
     /** The latest mark (highest version) of every student in the session. */
     @Query("""
             select m from AttendanceMark m where m.sessionId = :sessionId and m.version =

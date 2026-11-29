@@ -27,6 +27,9 @@ public final class Topics {
     /** Produced: OD_GRANTED / OD_REVOKED, key = studentId. */
     public static final String OD_EVENTS = "od-events";
 
+    /** Produced: ATTENDANCE_CORRECTED, key = sessionId. */
+    public static final String CORRECTION_EVENTS = "correction-events";
+
     private Topics() {
     }
 }

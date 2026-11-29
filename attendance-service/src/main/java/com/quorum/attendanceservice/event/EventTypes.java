@@ -18,6 +18,9 @@ public final class EventTypes {
     public static final String OD_GRANTED = "OD_GRANTED";
     public static final String OD_REVOKED = "OD_REVOKED";
 
+    /** correction-events, produced here. */
+    public static final String ATTENDANCE_CORRECTED = "ATTENDANCE_CORRECTED";
+
     private EventTypes() {
     }
 }

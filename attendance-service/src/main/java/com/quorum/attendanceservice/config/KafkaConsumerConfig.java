@@ -41,6 +41,11 @@ public class KafkaConsumerConfig {
     }
 
     @Bean
+    public NewTopic correctionEventsTopic() {
+        return TopicBuilder.name(Topics.CORRECTION_EVENTS).partitions(3).replicas(1).build();
+    }
+
+    @Bean
     public NewTopic driveEventsDltTopic() {
         return TopicBuilder.name(Topics.DRIVE_EVENTS_DLT).partitions(3).replicas(1).build();
     }

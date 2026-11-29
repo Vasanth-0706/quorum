@@ -63,7 +63,7 @@ services:
     command:
       - |
         set -e
-        for t in drive-events import-events clash-events checkin-events od-events; do
+        for t in drive-events import-events clash-events checkin-events od-events correction-events; do
           for name in "$$t" "$$t.DLT"; do
             /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --create --if-not-exists \
               --topic "$$name" --partitions 3 --replication-factor 1

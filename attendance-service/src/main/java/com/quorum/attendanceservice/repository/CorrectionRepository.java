@@ -8,4 +8,5 @@ import java.util.List;
 public interface CorrectionRepository extends JpaRepository<Correction, Long> {
 
     List<Correction> findBySessionIdOrderByIdDesc(Long sessionId);
+    List<Correction> findByEventIdIsNullOrderByIdAsc();
 }

@@ -12,7 +12,7 @@ No faculty in the loop: Quorum decides OD directly. The service never calls anot
 | Stack | Java 17, Spring Boot 4.1.1, Spring Data JPA, spring-kafka, Bean Validation |
 | Database | MySQL `quorum_attendance` (created on first start, tables by Hibernate `ddl-auto=update`) |
 | Consumes | `drive-events`, `clash-events`, `checkin-events`; `import-events` only if the TEMPORARY file bridge is switched on (off by default); consumer group `attendance-service` |
-| Produces | `od-events` (OD_GRANTED / OD_REVOKED, key = studentId) through a transactional outbox |
+| Produces | `od-events` (OD_GRANTED / OD_REVOKED, key = studentId), `correction-events` (ATTENDANCE_CORRECTED, key = sessionId) through a transactional outbox |
 | Dead letters | `drive-events.DLT`, `clash-events.DLT`, `checkin-events.DLT` (and `import-events.DLT` with the bridge on) |
 
 ## Setup
@@ -117,7 +117,7 @@ What triggers a recomputation (only the affected students and date):
 | GET | `/od/students/{studentId}?from=&to=` | 200, the student's granted OD, by date then slot; both dates optional and inclusive | 400 (id not 10 digits, bad date, from after to) |
 | GET | `/od/sessions/{sessionId}` | 200, granted OD based on that session | 400 |
 | GET | `/od/export?date=` | 200 `text/csv` attachment `od-<date>.csv` | 400 |
-| GET | `/outbox?limit=20` | 200, `{pending, latest[]}` of the od-events outbox | |
+| GET | `/outbox?limit=20` | 200, `{pending, latest[]}` of the outbox (od-events and correction-events) | |
 
 The three `/od` lists accept `includeRevoked=true` to also show REVOKED records.
 
@@ -164,6 +164,7 @@ Errors use the same JSON shape as the other services: `{status, error, message, 
   `marked_by` = the X-User-Id), which becomes the latest mark, and a `correction` row with the old
   value (null if there was no mark), new value, actor, role, time and reason. OD is recomputed in
   the same transaction, so a correction to absent revokes the OD and publishes OD_REVOKED.
+- Every correction is published as ATTENDANCE_CORRECTED, so checkin-service's attendance sheet shows it.
 - A correction of a cancelled session is allowed: cancelled sessions keep their marks.
 
 ## Events consumed
@@ -248,6 +249,20 @@ The outbox works like placement-service's: the row is written in the same transa
 change, a relay sends rows in id order every 500 ms (`acks=all`, idempotence), stopping at the
 first failure. Delivery is at-least-once, so consumers de-duplicate on eventId.
 
+## Event produced (`correction-events`, key = sessionId)
+
+```json
+{"eventId":"…","eventType":"ATTENDANCE_CORRECTED","schemaVersion":1,"occurredAt":"2026-12-08T05:00:00.010Z",
+ "sessionId":41,"roundId":7,"studentId":"9900000001","present":false,"source":"CORRECTION",
+ "markedBy":"coord-1","markedAt":"2026-12-08T05:00:00.000Z","markId":"CORRECTION-…","markVersion":2,
+ "afterMarkId":"0b8e5d7c-…"}
+```
+
+Queued in the same transaction as the correction. `markVersion` is this service's version of the mark;
+`afterMarkId` is the last non-correction mark stored before it (null if none), which lets a consumer
+order it against check-in marks still in flight. The reason is not sent. `correction.event_id` holds
+the eventId; corrections saved before this event existed have none and are published once at startup.
+
 ## Tables
 
 | Table | Content |
@@ -256,10 +271,10 @@ first failure. Delivery is at-least-once, so consumers de-duplicate on eventId.
 | `clash_result` | latest CLASHES_COMPUTED header per round + date (unique), window, semester, clash_count |
 | `clash_entry` | the clash list of each round + date, replaced as a whole |
 | `attendance_mark` | every mark, never updated: unique mark_id, unique session + student + version |
-| `correction` | who, when, old value, new value, reason, and the mark it created |
+| `correction` | who, when, old value, new value, reason, the mark it created and the eventId that published it |
 | `od_record` | current OD per (student_id, od_date, section_code, slot_start) (unique), status GRANTED / REVOKED, version |
 | `od_record_history` | one immutable row per grant / revoke, with the outbox eventId |
-| `processed_event`, `outbox_event` | idempotency and the od-events outbox |
+| `processed_event`, `outbox_event` | idempotency and the outbox (od-events, correction-events) |
 
 ```sql
 SELECT student_id, od_date, section_code, slot_start, status, version, reason
