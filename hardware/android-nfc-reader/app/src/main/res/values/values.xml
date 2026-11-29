@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Quorum Reader</string>
+
+    <!-- from frontend/src/styles/tokens.css -->
+    <color name="page">#F4F5F7</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="divider">#E2E4E9</color>
+    <color name="text">#16181D</color>
+    <color name="text_secondary">#5B6170</color>
+    <color name="accent">#8A1C2B</color>
+    <color name="brand">#7A1F2B</color>
+    <color name="success">#1E7B4C</color>
+    <color name="notice">#2F4B6E</color>
+    <color name="warning">#9A5B00</color>
+    <color name="error">#B42318</color>
+
+    <style name="ReaderTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/accent</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:statusBarColor">@color/surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:navigationBarColor">@color/text</item>
+    </style>
+</resources>

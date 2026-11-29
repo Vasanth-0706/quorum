@@ -1,0 +1,2 @@
+# Copy to reader.properties (git-ignored). The key is the apiKey from POST /devices (see README.md).
+deviceKey=PHONE-C301.paste-the-key-here

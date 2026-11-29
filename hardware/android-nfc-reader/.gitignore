@@ -1,0 +1,8 @@
+# Build output: APKs are never committed
+build/
+.gradle/
+.kotlin/
+*.apk
+# Machine path and the device key: never commit. Copy reader.properties.example to reader.properties.
+local.properties
+reader.properties
