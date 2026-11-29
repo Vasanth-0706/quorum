@@ -13,7 +13,7 @@ attendance-service turns the marks into OD. The service never calls another serv
 | Consumes | `drive-events` (sessions), `import-events` (ATTENDANCE_UPLOADED, SHORTLIST_UPLOADED); consumer group `checkin-service` |
 | Produces | `checkin-events` (ATTENDANCE_MARKED, key = sessionId, 3 partitions) through a transactional outbox |
 | Dead letters | `drive-events.DLT`, `import-events.DLT` |
-| Reader firmware | [`hardware/esp32-rc522-reader`](../hardware/esp32-rc522-reader/README.md) |
+| Reader firmware | [`hardware/esp32-rc522-reader`](../hardware/esp32-rc522-reader/README.md), [`hardware/esp8266-rc522-reader`](../hardware/esp8266-rc522-reader/README.md), [`hardware/android-nfc-reader`](../hardware/android-nfc-reader/README.md) |
 
 ## Setup
 
