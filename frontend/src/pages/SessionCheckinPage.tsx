@@ -469,7 +469,7 @@ export function SessionCheckinPage() {
                     <col />
                     <col style={{ width: 128 }} />
                     <col style={{ width: 196 }} />
-                    <col style={{ width: 104 }} />
+                    <col style={{ width: 132 }} />
                     <col style={{ width: 172 }} />
                   </colgroup>
                   <thead>
