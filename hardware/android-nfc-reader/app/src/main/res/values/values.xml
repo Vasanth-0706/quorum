@@ -13,6 +13,7 @@
     <color name="success">#1E7B4C</color>
     <color name="notice">#2F4B6E</color>
     <color name="warning">#9A5B00</color>
+    <color name="register_page">#FBE9EB</color>
     <color name="error">#B42318</color>
 
     <style name="ReaderTheme" parent="android:Theme.Material.Light.NoActionBar">

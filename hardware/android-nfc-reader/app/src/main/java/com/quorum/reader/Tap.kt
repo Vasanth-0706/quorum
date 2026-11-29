@@ -11,9 +11,12 @@ fun tapBody(uid: String): String = "{\"cardUid\":\"$uid\"}"
 
 fun tapUrl(base: String): String = base.trim().trimEnd('/') + "/checkins/tap"
 
-enum class Verdict { MARKED, ALREADY_MARKED, NOT_SHORTLISTED, UNKNOWN_CARD, NO_ACTIVE_SESSION, REFUSED, OFFLINE }
+enum class Verdict {
+    MARKED, ALREADY_MARKED, NOT_SHORTLISTED, UNKNOWN_CARD, NO_ACTIVE_SESSION, REFUSED, OFFLINE,
+    REGISTERED, CARD_TAKEN,
+}
 
-/** What the screen shows after a tap. at is an ISO instant, or null. */
+/** What the screen shows after a tap or a registration. at is an ISO instant, or null. */
 data class TapView(
     val verdict: Verdict,
     val headline: String,

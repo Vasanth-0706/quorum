@@ -46,6 +46,30 @@ fi
 [ "$status" = 400 ] || fail "the reader's key is not accepted (HTTP $status; 403 = device switched off)"
 
 echo "3. Cards"
+# Cards registered in the app wait in its private storage. Append the new ones to cards.csv, then clear the phone's list.
+if [ "$(adb get-state 2>/dev/null || true)" = device ]; then
+  pending=$(adb shell "run-as $APP cat files/registered.csv 2>/dev/null" | tr -d '\r' || true)
+  if [ -n "$pending" ]; then
+    [ -f cards.csv ] || (umask 077; echo "studentId,cardUid" > cards.csv)
+    if [ -n "$(tail -c 1 cards.csv)" ]; then echo >> cards.csv; fi
+    new=$(printf '%s\n' "$pending" | awk -F, '
+      function uid(s) { s = toupper(s); gsub(/[^0-9A-Z]/, "", s); return s }
+      FILENAME == "cards.csv" { owner[uid($2)] = uid($1); next }
+      $1 !~ /^[0-9]+$/ || length($1) != 10 || $2 !~ /^[0-9A-F]+$/ { print "   skipped a bad line: " $0 > "/dev/stderr"; next }
+      uid($2) in owner {
+        if (owner[uid($2)] != $1) print "   NOT added, cards.csv has this card for another student: " $0 > "/dev/stderr"
+        next
+      }
+      { owner[uid($2)] = $1; print }' cards.csv -)
+    if [ -n "$new" ]; then
+      printf '%s\n' "$new" >> cards.csv
+      echo "   from the phone, added to cards.csv: $(printf '%s\n' "$new" | wc -l)"
+    fi
+    adb shell "run-as $APP rm files/registered.csv"
+  fi
+else
+  echo "   no phone: cards registered in the app are not picked up yet"
+fi
 if [ -f cards.csv ]; then
   answer=$(director -X POST "$API/cards/import" -F file=@cards.csv)
   case "$answer" in *'"imported"'*) echo "   $answer" ;; *) fail "cards.csv: $answer" ;; esac
