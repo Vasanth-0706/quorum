@@ -19,9 +19,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Applies one message from drive-events or import-events in ONE transaction (marks and their
+ * Applies one message from drive-events, import-events or correction-events in ONE transaction (marks and their
  * outbox rows included). Handled: SESSION_SCHEDULED / _UPDATED / _CANCELLED (drive-events),
- * ATTENDANCE_UPLOADED (FILE marks, plus names) and SHORTLIST_UPLOADED (round roster, plus names). Idempotent: an eventId already in processed_event is skipped, and an
+ * ATTENDANCE_UPLOADED (FILE marks, plus names) and SHORTLIST_UPLOADED (round roster, plus names), and
+ * ATTENDANCE_CORRECTED (correction-events, CORRECTION marks). Idempotent: an eventId already in processed_event is skipped, and an
  * eventType this service does not handle is ignored. schemaVersion and occurredAt are optional
  * (import-events has neither). Unknown fields are ignored.
  */
@@ -36,14 +37,16 @@ public class InboundEventHandler {
     private final SessionViewRepository sessions;
     private final FileMarkService fileMarks;
     private final RosterService rosters;
+    private final CorrectionSyncService corrections;
     private final ProcessedEventRepository processed;
     private final Clock clock;
 
     public InboundEventHandler(SessionViewRepository sessions, FileMarkService fileMarks, RosterService rosters,
-                               ProcessedEventRepository processed, Clock clock) {
+                               CorrectionSyncService corrections, ProcessedEventRepository processed, Clock clock) {
         this.sessions = sessions;
         this.fileMarks = fileMarks;
         this.rosters = rosters;
+        this.corrections = corrections;
         this.processed = processed;
         this.clock = clock;
     }
@@ -57,6 +60,7 @@ public class InboundEventHandler {
         boolean handled = switch (topic) {
             case Topics.DRIVE_EVENTS -> EventTypes.SESSION_TYPES.contains(eventType);
             case Topics.IMPORT_EVENTS -> EventTypes.IMPORT_TYPES.contains(eventType);
+            case Topics.CORRECTION_EVENTS -> EventTypes.ATTENDANCE_CORRECTED.equals(eventType);
             default -> false;
         };
         if (!handled) {
@@ -71,6 +75,8 @@ public class InboundEventHandler {
 
         if (Topics.DRIVE_EVENTS.equals(topic)) {
             upsertSession(eventId, eventType, event);
+        } else if (Topics.CORRECTION_EVENTS.equals(topic)) {
+            corrections.apply(event);
         } else if (EventTypes.SHORTLIST_UPLOADED.equals(eventType)) {
             rosters.replace(event);
         } else {

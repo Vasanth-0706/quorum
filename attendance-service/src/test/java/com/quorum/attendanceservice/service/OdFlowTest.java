@@ -172,8 +172,14 @@ class OdFlowTest {
         return rows.stream().map(OdRecord::getSectionCode).toList();
     }
 
+    /** The OD events; corrections are queued in the same outbox. */
     private List<JsonNode> published() {
+        return published(Topics.OD_EVENTS);
+    }
+
+    private List<JsonNode> published(String topic) {
         return outbox.findAll().stream()
+                .filter(e -> e.getTopic().equals(topic))
                 .sorted(Comparator.comparing(OutboxEvent::getId))
                 .map(e -> JSON.readTree(e.getPayload()))
                 .toList();
@@ -439,6 +445,54 @@ class OdFlowTest {
         // and back to present: granted again, same record, version 3
         correct("DIRECTOR", 41, A, true).andExpect(status().isCreated()).andExpect(jsonPath("$.oldPresent").value(false));
         assertThat(od(A, Status.GRANTED)).singleElement().satisfies(r -> assertThat(r.getVersion()).isEqualTo(3));
+    }
+
+    @Test
+    void aCorrectionIsPublishedWithItsVersionAndTheMarkItFollows() throws Exception {
+        twoSessions();
+        mark(41, A, true);
+        String tap = marks.findAll().get(0).getMarkId();
+        correct("COORDINATOR", 41, A, false).andExpect(status().isCreated());
+        correct("COORDINATOR", 41, A, true).andExpect(status().isCreated());
+        correct("COORDINATOR", 42, B, true).andExpect(status().isCreated());
+
+        List<JsonNode> events = published(Topics.CORRECTION_EVENTS);
+        assertThat(events).hasSize(3);
+        JsonNode e = events.get(0);
+        assertThat(e.get("eventType").asString()).isEqualTo("ATTENDANCE_CORRECTED");
+        assertThat(e.get("eventId").asString()).hasSize(36);
+        assertThat(e.get("schemaVersion").asInt()).isEqualTo(1);
+        assertThat(e.get("occurredAt").asString()).endsWith("Z");
+        assertThat(e.get("sessionId").asLong()).isEqualTo(41);
+        assertThat(e.get("roundId").asLong()).isEqualTo(7);
+        assertThat(e.get("studentId").asString()).isEqualTo(A);
+        assertThat(e.get("present").asBoolean()).isFalse();
+        assertThat(e.get("source").asString()).isEqualTo("CORRECTION");
+        assertThat(e.get("markedBy").asString()).isEqualTo("user-1");
+        assertThat(e.get("markId").asString()).startsWith("CORRECTION-");
+        assertThat(events).extracting(n -> n.get("markVersion").asInt()).containsExactly(2, 3, 1);
+        assertThat(events.get(0).get("afterMarkId").asString()).isEqualTo(tap);
+        assertThat(events.get(1).get("afterMarkId").asString()).as("not the first correction").isEqualTo(tap);
+        assertThat(events.get(2).get("afterMarkId").isNull()).isTrue();
+        assertThat(outbox.findAll()).filteredOn(o -> o.getTopic().equals(Topics.CORRECTION_EVENTS))
+                .extracting(OutboxEvent::getAggregateKey).containsExactly("41", "41", "42");
+    }
+
+    @Test
+    void correctionsSavedBeforeTheEventExistedArePublishedOnce(@Autowired JdbcTemplate jdbc,
+                                                               @Autowired CorrectionPublisher publisher)
+            throws Exception {
+        twoSessions();
+        mark(41, A, true);
+        correct("COORDINATOR", 41, A, false);
+        correct("COORDINATOR", 41, A, true);
+        jdbc.update("update correction set event_id = null");
+        jdbc.update("delete from outbox_event where topic = ?", Topics.CORRECTION_EVENTS);
+
+        assertThat(publisher.publishMissing()).isEqualTo(2);
+        assertThat(publisher.publishMissing()).isZero();
+        assertThat(published(Topics.CORRECTION_EVENTS)).extracting(n -> n.get("markVersion").asInt())
+                .containsExactly(2, 3);
     }
 
     @Test

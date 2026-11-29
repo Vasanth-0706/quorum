@@ -13,6 +13,10 @@ public final class Topics {
     public static final String IMPORT_EVENTS = "import-events";
     public static final String IMPORT_EVENTS_DLT = IMPORT_EVENTS + DLT_SUFFIX;
 
+    /** Consumed: ATTENDANCE_CORRECTED from attendance-service, key = sessionId. */
+    public static final String CORRECTION_EVENTS = "correction-events";
+    public static final String CORRECTION_EVENTS_DLT = CORRECTION_EVENTS + DLT_SUFFIX;
+
     /** Produced: ATTENDANCE_MARKED, key = sessionId. */
     public static final String CHECKIN_EVENTS = "checkin-events";
 

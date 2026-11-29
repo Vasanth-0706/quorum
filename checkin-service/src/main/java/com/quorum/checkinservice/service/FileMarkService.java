@@ -24,7 +24,8 @@ import java.util.UUID;
  * <ul>
  *   <li>markId is a name-based UUID of {@code FILE:<uploadId>:<studentId>}, so the same upload never
  *       stores a mark twice, even if its event were applied again.</li>
- *   <li>A student whose latest mark is already present gets no new mark (nothing would change).</li>
+ *   <li>A student whose latest mark is already present gets no new mark (nothing would change). Neither
+ *       does one who was present until a correction: a file must not undo a correction.</li>
  *   <li>Students not listed are left as they are.</li>
  *   <li>A CANCELLED session keeps what it had and takes no new marks: the upload is skipped.</li>
  *   <li>A session not known yet: the upload waits in pending_file_upload and is applied when the
@@ -63,8 +64,7 @@ public class FileMarkService {
             if (marks.exists(markId)) {
                 continue;
             }
-            boolean alreadyPresent = marks.latest(session.getSessionId(), studentId).map(m -> m.isPresent()).orElse(false);
-            if (alreadyPresent) {
+            if (marks.presentOrCorrected(session.getSessionId(), studentId)) {
                 continue;
             }
             marks.record(markId, session, studentId, true, Source.FILE, MARKED_BY, now);

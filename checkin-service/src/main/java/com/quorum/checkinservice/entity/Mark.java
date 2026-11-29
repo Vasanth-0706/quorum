@@ -17,7 +17,8 @@ import java.time.Instant;
 /**
  * One attendance mark of a student in a session. Rows are never updated: every new mark is a new
  * row with the next {@code version} for that session + student; the highest version is the latest.
- * Each mark is published once as ATTENDANCE_MARKED with its markId.
+ * Each mark is published once as ATTENDANCE_MARKED with its markId, except a CORRECTION: that one
+ * came from attendance-service.
  */
 @Entity
 @Table(name = "mark", uniqueConstraints = {
@@ -28,14 +29,16 @@ import java.time.Instant;
 @NoArgsConstructor
 public class Mark {
 
-    public enum Source { RFID, MANUAL, FILE }
+    public static final int MARK_ID_LENGTH = 100;
+
+    public enum Source { RFID, MANUAL, FILE, CORRECTION }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** UUID string. */
-    @Column(name = "mark_id", nullable = false, length = 36)
+    /** UUID string; for a CORRECTION, attendance-service's markId. */
+    @Column(name = "mark_id", nullable = false, length = MARK_ID_LENGTH)
     private String markId;
 
     @Column(name = "session_id", nullable = false)
@@ -54,10 +57,10 @@ public class Mark {
     private boolean present;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 8)
+    @Column(nullable = false, length = 16)
     private Source source;
 
-    /** deviceId for RFID, X-User-Id for MANUAL, {@code import-service} for FILE. */
+    /** deviceId for RFID, X-User-Id for MANUAL and CORRECTION, {@code import-service} for FILE. */
     @Column(name = "marked_by", nullable = false, length = 64)
     private String markedBy;
 
@@ -66,6 +69,10 @@ public class Mark {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    /** CORRECTION only: attendance-service's version number of this mark, to ignore older ones. */
+    @Column(name = "correction_version")
+    private Integer correctionVersion;
 
     public Mark(String markId, Long sessionId, Long roundId, String studentId, int version, boolean present,
                 Source source, String markedBy, Instant markedAt, Instant createdAt) {
@@ -79,5 +86,15 @@ public class Mark {
         this.markedBy = markedBy;
         this.markedAt = markedAt;
         this.createdAt = createdAt;
+    }
+
+    /** A correction received from attendance-service. */
+    public static Mark correction(String markId, Long sessionId, Long roundId, String studentId, int version,
+                                  boolean present, String markedBy, Instant markedAt, Instant createdAt,
+                                  int correctionVersion) {
+        Mark m = new Mark(markId, sessionId, roundId, studentId, version, present, Source.CORRECTION, markedBy,
+                markedAt, createdAt);
+        m.correctionVersion = correctionVersion;
+        return m;
     }
 }

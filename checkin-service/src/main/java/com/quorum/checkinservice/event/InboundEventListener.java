@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
 /**
- * One listener, one thread, for drive-events and import-events. Changes are applied one at a time,
+ * One listener, one thread, for drive-events, import-events and correction-events. Changes are applied one at a time,
  * under the same {@link WriteLock} as taps and manual marks. Messages that fail to deserialize never
  * reach this method; they go to the DLT.
  */
@@ -24,7 +24,7 @@ public class InboundEventListener {
         this.lock = lock;
     }
 
-    @KafkaListener(topics = {Topics.DRIVE_EVENTS, Topics.IMPORT_EVENTS}, concurrency = "1")
+    @KafkaListener(topics = {Topics.DRIVE_EVENTS, Topics.IMPORT_EVENTS, Topics.CORRECTION_EVENTS}, concurrency = "1")
     public void onMessage(ConsumerRecord<String, JsonNode> record) {
         lock.call(() -> handler.handle(record.topic(), record.value()));
     }
