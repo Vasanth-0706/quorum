@@ -48,7 +48,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @Import(MutableClock.Config.class)
 @EmbeddedKafka(partitions = 1, topics = {Topics.DRIVE_EVENTS, Topics.IMPORT_EVENTS, Topics.CHECKIN_EVENTS,
-        Topics.DRIVE_EVENTS_DLT, Topics.IMPORT_EVENTS_DLT})
+        Topics.DRIVE_EVENTS_DLT, Topics.IMPORT_EVENTS_DLT,
+        Topics.CORRECTION_EVENTS, Topics.CORRECTION_EVENTS_DLT})
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:checkin-roster-kafka;MODE=MySQL;DB_CLOSE_DELAY=-1",
         "spring.kafka.bootstrap-servers=${spring.embedded.kafka.brokers}",
