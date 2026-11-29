@@ -74,8 +74,8 @@ class TapTest {
         assertEquals("NO ACTIVE SESSION", error(409, "NO_ACTIVE_SESSION").headline)
         assertEquals("SESSION CANCELLED", error(409, "SESSION_CANCELLED").headline)
         assertEquals("UNSUPPORTED CARD", error(400, "INVALID_CARD_UID").headline)
-        assertEquals("READER REFUSED", error(401, "UNAUTHORIZED").headline)
-        assertEquals("READER REFUSED", error(403, "FORBIDDEN").headline)
+        assertEquals("READER REFUSED", error(401, "INVALID_DEVICE_KEY").headline)
+        assertEquals("READER REFUSED", error(403, "DEVICE_INACTIVE").headline)
         assertEquals("SERVER ERROR", tapView(502, "<html>", noSheet).headline)
     }
 }
