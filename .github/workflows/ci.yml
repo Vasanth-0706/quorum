@@ -30,6 +30,20 @@ jobs:
           java-version: '17'
           cache: maven
           cache-dependency-path: ${{ matrix.service }}/pom.xml
+      # setup-java caches the dependencies but not Maven itself, which mvnw downloads from Maven Central
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ runner.os }}-${{ hashFiles(format('{0}/.mvn/wrapper/maven-wrapper.properties', matrix.service)) }}
+      # That download fails now and then; only it is retried, never a test
+      - name: Download Maven
+        run: |
+          for wait in 10 20 40 60 0; do
+            ./mvnw -B -v && exit 0
+            echo "::warning::Maven download failed"
+            sleep "$wait"
+          done
+          exit 1
       # Tests use H2 and an in-JVM Kafka broker: no MySQL, Kafka or Docker needed
       - run: ./mvnw -B verify
 
