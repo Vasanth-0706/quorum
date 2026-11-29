@@ -66,9 +66,9 @@ fun tapView(status: Int, body: String, sheet: (sessionId: Long, studentId: Strin
         "SESSION_CANCELLED" -> TapView(Verdict.NO_ACTIVE_SESSION, "SESSION CANCELLED", detail = message)
         "INVALID_CARD_UID" -> TapView(Verdict.REFUSED, "UNSUPPORTED CARD",
             detail = "Quorum accepts UIDs of 4, 7 or 10 bytes.")
-        "UNAUTHORIZED" -> TapView(Verdict.REFUSED, "READER REFUSED",
-            detail = "The device key is wrong. Build the app with the current key.")
-        "FORBIDDEN" -> TapView(Verdict.REFUSED, "READER REFUSED", detail = message)
+        "INVALID_DEVICE_KEY" -> TapView(Verdict.REFUSED, "READER REFUSED",
+            detail = "The device key is wrong. Open Settings and press New key.")
+        "DEVICE_INACTIVE" -> TapView(Verdict.REFUSED, "READER REFUSED", detail = message)
         else -> TapView(Verdict.REFUSED, "SERVER ERROR", detail = message ?: "The server answered $status.")
     }
 }
