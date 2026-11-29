@@ -102,7 +102,7 @@ curl -s 'localhost:8082/outbox?limit=1'; curl -s 'localhost:8084/sessions/1/atte
 ## Repository layout
 
 `placement-service/`, `attendance-service/`, `timetable-service/`, `checkin-service/`, `import-service/`,
-`frontend/`, `hardware/` (ESP32 + RC522 reader firmware), `mysql/init/` (creates the five databases),
+`frontend/`, `hardware/` (ESP32 and ESP8266 + RC522 reader firmware, Android NFC reader app), `mysql/init/` (creates the five databases),
 `sbom/` (CycloneDX SBOMs), `docs/`. CI: `.github/workflows/ci.yml`.
 
 ## Temporary auth

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- frontend/public/favicon.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="64" android:viewportHeight="64">
+    <group android:scaleX="0.235" android:scaleY="0.235" android:translateX="17.2" android:translateY="17.2">
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M78.10,99.56 A43.5,43.5 0 0 1 26.55,32.20 L37.23,42.86 A28.5,28.5 0 0 0 66.82,87.67 Z" />
+        <path android:fillColor="#FFFFFF"
+            android:pathData="M32.20,26.55 A43.5,43.5 0 0 1 99.56,78.10 L87.67,66.82 A28.5,28.5 0 0 0 42.86,37.23 Z" />
+        <path android:pathData="M76.97,76.97 L101.01,101.01" android:strokeColor="#FFFFFF"
+            android:strokeLineCap="square" android:strokeWidth="15" />
+    </group>
+</vector>
