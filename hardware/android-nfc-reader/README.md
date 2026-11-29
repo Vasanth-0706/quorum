@@ -46,29 +46,35 @@ goes away with proper login, like the other temporary headers (see the checkin-s
 
 ## Setup
 
-Needs JDK 17 and an Android SDK with `platforms;android-36` and `build-tools;36.0.0`; a phone with NFC on
+Needs JDK 17 and an Android SDK with `platforms;android-36` and `build-tools;36.0.0`, Docker, `curl` and `python3`; a phone with NFC on
 Android 7 or newer, NFC on, USB debugging on and allowed (`adb devices` must say `device`).
 
 ```bash
-# 1. Register the default C-301 reader; other rooms are registered from the app (DIRECTOR only, TEMPORARY headers, see the checkin-service README). The key is shown once.
-curl -s -X POST http://localhost:8084/devices \
-  -H 'X-User-Id: dir-1' -H 'X-User-Role: DIRECTOR' -H 'Content-Type: application/json' \
-  -d '{"deviceId":"PHONE-C301","room":"C-301"}'
-
-# 2. The key and the SDK path: both files are git-ignored
-cp reader.properties.example reader.properties      # paste the apiKey
+# 1. The SDK path and your cards: both files are git-ignored
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
+cp cards.example.csv cards.csv                       # one studentId,cardUid line per card
 
-# 3. Test, build, install
+# 2. Test and build
 ./gradlew testDebugUnitTest assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
 
-# 4. Every time the cable is plugged in: adb reverse + open the app
+# 3. Everything else
 ./run.sh
 ```
 
-The C-301 key is compiled into the APK: do not share the APK. A lost key is replaced with
-`POST /devices/PHONE-C301/key`; then rebuild.
+## run.sh: one command, also after `docker compose down -v`
+
+1. `docker compose up -d`, and waits for checkin-service.
+2. Makes the `PHONE-C301` key work: keeps the one in `reader.properties` if the server accepts it, else
+   registers the device (or gets a new key when it is registered) and saves the key there.
+3. Enrols every card of `cards.csv` (`POST /cards/import`; already enrolled cards stay as they are).
+4. Installs the app if it is missing, sets `adb reverse`, sends a changed key to the phone and opens the app.
+
+Safe to repeat. It stops with a message at the first problem. It does not load drives, timetables or
+shortlists. A new key also sets the app back to room C-301; other rooms are registered again by choosing
+them in Settings. The key reaches the phone with `adb shell run-as`, which works for the debug build only.
+It registers with the TEMPORARY `X-User-Role: DIRECTOR` header.
+
+The key in `reader.properties` at build time is compiled into the APK: do not share the APK.
 
 ## Manual test
 

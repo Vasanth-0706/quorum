@@ -6,3 +6,5 @@ build/
 # Machine path and the device key: never commit. Copy reader.properties.example to reader.properties.
 local.properties
 reader.properties
+# Real student IDs and card UIDs (a UID is enough to clone a card): never commit. Copy cards.example.csv.
+cards.csv
